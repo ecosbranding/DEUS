@@ -14,7 +14,9 @@ import Icon from './Icon';
 type Mode = 'login' | 'register';
 
 function errorText(error: unknown, mode: Mode) {
+  let code = '';
   if (error instanceof FirebaseError) {
+    code = error.code;
     switch (error.code) {
       case 'auth/email-already-in-use':
         return 'Ese nombre divino ya está en uso. Elige otro o inicia sesión.';
@@ -29,15 +31,22 @@ function errorText(error: unknown, mode: Mode) {
         return 'Sin conexión. Revisa tu internet.';
       case 'auth/operation-not-allowed':
         return 'Activa Correo/contraseña en Firebase → Authentication → Sign-in method.';
+      case 'auth/admin-restricted-operation':
+        return 'El registro de usuarios está desactivado. Actívalo en Authentication → Settings → User actions.';
+      case 'auth/configuration-not-found':
+        return 'Authentication no está iniciado. Pulsa "Comenzar" en Firebase → Authentication.';
+      case 'auth/password-does-not-meet-requirements':
+        return 'La política de contraseñas de Firebase rechaza el PIN. Desactívala en Authentication → Settings → Password policy.';
       case 'auth/unauthorized-domain':
-        return 'Dominio no autorizado. Añade este dominio en Firebase → Authentication → Settings → Authorized domains.';
+        return 'Dominio no autorizado. Añádelo en Authentication → Settings → Authorized domains.';
       case 'auth/weak-password':
         return 'PIN demasiado débil.';
     }
   }
-  return mode === 'register'
-    ? 'No se pudo crear la cuenta. Inténtalo de nuevo.'
-    : 'No se pudo iniciar sesión. Inténtalo de nuevo.';
+  const base = mode === 'register'
+    ? 'No se pudo crear la cuenta.'
+    : 'No se pudo iniciar sesión.';
+  return code ? `${base} (${code})` : base;
 }
 
 export default function PinGate() {
