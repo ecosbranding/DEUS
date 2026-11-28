@@ -1,9 +1,6 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 import { getAuth } from 'firebase/auth';
-import { getFunctions } from 'firebase/functions';
 
-// Firebase client keys identify the project; the PIN pepper stays server-side.
 const firebaseConfig = {
   apiKey: 'AIzaSyAKqR-bSJ_6aAd9P9Z9W5XOpSLx2KTbNw',
   authDomain: 'geometria-760b8.firebaseapp.com',
@@ -15,15 +12,5 @@ const firebaseConfig = {
 };
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-const recaptchaSiteKey = import.meta.env.VITE_RECAPTCHA_V3_SITE_KEY?.trim();
-export const appCheckConfigured = Boolean(recaptchaSiteKey);
-
-if (recaptchaSiteKey) {
-  initializeAppCheck(app, {
-    provider: new ReCaptchaV3Provider(recaptchaSiteKey),
-    isTokenAutoRefreshEnabled: true,
-  });
-}
 
 export const auth = getAuth(app);
-export const functions = getFunctions(app, 'us-central1');
