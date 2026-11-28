@@ -1,24 +1,43 @@
 import { useState, type FormEvent } from 'react';
 import { FirebaseError } from 'firebase/app';
-import { appCheckConfigured } from '../firebase';
-import { createPinAccount, digitsOnly, loginWithPin, pinIsValid } from '../auth/pin';
+import {
+  cleanName,
+  createPinAccount,
+  digitsOnly,
+  loginWithPin,
+  nameIsValid,
+  pinIsValid,
+  NAME_MIN,
+} from '../auth/pin';
 import Icon from './Icon';
 
 type Mode = 'login' | 'register';
 
 function errorText(error: unknown, mode: Mode) {
   if (error instanceof FirebaseError) {
-    if (error.code === 'functions/already-exists') return 'Ese PIN ya tiene una cuenta. Inicia sesión o elige otro.';
-    if (error.code === 'functions/resource-exhausted') return 'Demasiados intentos desde esta red. Espera 15 minutos.';
-    if (error.code === 'functions/unauthenticated') return 'PIN incorrecto o cuenta inexistente.';
-    if (error.code === 'functions/not-found' || error.code === 'functions/unavailable') {
-      return 'El acceso aún no está desplegado. Sigue los pasos de FIREBASE_SETUP.md y vuelve a intentarlo.';
+    switch (error.code) {
+      case 'auth/email-already-in-use':
+        return 'Ese nombre divino ya está en uso. Elige otro o inicia sesión.';
+      case 'auth/invalid-credential':
+      case 'auth/wrong-password':
+      case 'auth/user-not-found':
+      case 'auth/invalid-login-credentials':
+        return 'Nombre o PIN incorrecto.';
+      case 'auth/too-many-requests':
+        return 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.';
+      case 'auth/network-request-failed':
+        return 'Sin conexión. Revisa tu internet.';
+      case 'auth/operation-not-allowed':
+        return 'Activa Correo/contraseña en Firebase → Authentication → Sign-in method.';
+      case 'auth/unauthorized-domain':
+        return 'Dominio no autorizado. Añade este dominio en Firebase → Authentication → Settings → Authorized domains.';
+      case 'auth/weak-password':
+        return 'PIN demasiado débil.';
     }
-    if (error.code === 'functions/failed-precondition') return error.message || 'Falta configurar Firebase.';
-    if (error.code === 'functions/permission-denied') return 'App Check rechazó esta solicitud. Revisa la clave reCAPTCHA del proyecto.';
-    if (error.code === 'auth/operation-not-allowed') return 'Activa Firebase Authentication en la consola del proyecto.';
   }
-  return mode === 'register' ? 'No se pudo crear la cuenta. Comprueba Firebase y vuelve a intentarlo.' : 'No se pudo iniciar sesión. Comprueba la conexión y vuelve a intentarlo.';
+  return mode === 'register'
+    ? 'No se pudo crear la cuenta. Inténtalo de nuevo.'
+    : 'No se pudo iniciar sesión. Inténtalo de nuevo.';
 }
 
 export default function PinGate() {
@@ -28,7 +47,8 @@ export default function PinGate() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const valid = pinIsValid(pin);
+
+  const valid = pinIsValid(pin) && nameIsValid(displayName);
 
   const switchMode = (next: Mode) => {
     setMode(next);
@@ -39,19 +59,15 @@ export default function PinGate() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!valid || busy) return;
-    if (!appCheckConfigured) {
-      setError('Configura la clave de reCAPTCHA v3 indicada en FIREBASE_SETUP.md antes de registrarte.');
-      return;
-    }
     setBusy(true);
     setError('');
     setNotice('');
     try {
       if (mode === 'register') {
-        const result = await createPinAccount(pin, displayName.trim());
+        const result = await createPinAccount(pin, displayName);
         setNotice(`Cuenta creada. Bienvenido, ${result.user.displayName || 'deidad'}.`);
       } else {
-        await loginWithPin(pin);
+        await loginWithPin(pin, displayName);
       }
     } catch (e) {
       setError(errorText(e, mode));
@@ -67,7 +83,7 @@ export default function PinGate() {
           <p className="text-[10px] font-bold tracking-[0.48em] text-amber-200/70">✦ SISTEMA SOLAR ✦</p>
           <h1 className="gold-text mt-1 font-display text-6xl font-extrabold leading-none tracking-[0.1em] sm:text-7xl">DEUS</h1>
           <p className="mx-auto mt-3 max-w-sm text-sm leading-relaxed text-amber-50/75">
-            Crea tu cuenta divina con un PIN y úsala para volver a jugar desde cualquier dispositivo.
+            Crea tu cuenta divina con un nombre y un PIN, y úsala para volver a jugar desde cualquier dispositivo.
           </p>
         </div>
 
@@ -89,19 +105,18 @@ export default function PinGate() {
             </button>
           </div>
 
-          {mode === 'register' && (
-            <label className="mb-4 block text-xs font-bold tracking-widest text-amber-100/70">
-              NOMBRE DIVINO <span className="font-normal tracking-normal text-white/40">(opcional)</span>
-              <input
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value.slice(0, 20))}
-                maxLength={20}
-                autoComplete="nickname"
-                placeholder="DIOS DEL COSMOS"
-                className="mt-2 w-full rounded-xl border border-amber-200/15 bg-black/35 px-3 py-3 text-base font-semibold tracking-normal text-amber-50 outline-none transition placeholder:text-white/25 focus:border-amber-200/60 focus:ring-2 focus:ring-amber-300/10"
-              />
-            </label>
-          )}
+          <label className="mb-4 block text-xs font-bold tracking-widest text-amber-100/70">
+            NOMBRE DIVINO
+            <input
+              value={displayName}
+              onChange={(e) => { setDisplayName(cleanName(e.target.value)); setError(''); }}
+              maxLength={20}
+              autoComplete="username"
+              autoCapitalize="none"
+              placeholder={`${NAME_MIN}–20 letras o números`}
+              className="mt-2 w-full rounded-xl border border-amber-200/15 bg-black/35 px-3 py-3 text-base font-semibold tracking-normal text-amber-50 outline-none transition placeholder:text-white/25 focus:border-amber-200/60 focus:ring-2 focus:ring-amber-300/10"
+            />
+          </label>
 
           <label className="block text-xs font-bold tracking-widest text-amber-100/70">
             PIN PERSONAL
@@ -126,14 +141,10 @@ export default function PinGate() {
 
           {mode === 'register' && (
             <p className="mt-3 rounded-lg border border-amber-200/10 bg-black/20 px-3 py-2 text-[11px] leading-relaxed text-amber-50/55">
-              El PIN debe tener 8–12 números. Guárdalo bien: al registrarte solo con PIN no hay correo ni recuperación de cuenta.
+              El nombre debe ser único (sin espacios) y el PIN debe tener 8–12 números. Guárdalos bien: no hay correo ni recuperación de cuenta.
             </p>
           )}
-          {!appCheckConfigured && (
-            <p className="mt-3 rounded-lg border border-sky-300/20 bg-sky-400/5 px-3 py-2 text-[11px] leading-relaxed text-sky-100/65">
-              El acceso seguro requiere la clave reCAPTCHA de App Check. Está explicado paso a paso en <b>FIREBASE_SETUP.md</b>.
-            </p>
-          )}
+
           {error && <p role="alert" className="mt-3 rounded-lg border border-rose-300/25 bg-rose-400/10 px-3 py-2 text-xs leading-relaxed text-rose-200">{error}</p>}
           {notice && <p role="status" className="mt-3 rounded-lg border border-emerald-300/25 bg-emerald-400/10 px-3 py-2 text-xs text-emerald-200">{notice}</p>}
 
@@ -144,7 +155,7 @@ export default function PinGate() {
         </form>
 
         <p className="mt-4 text-center text-[10px] leading-relaxed text-white/35">
-          PIN único · Sesión cifrada por Firebase Authentication · Nunca guardamos el PIN en texto plano
+          Nombre único · Sesión cifrada por Firebase Authentication · Nunca guardamos el PIN en texto plano
         </p>
       </div>
     </div>
